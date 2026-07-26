@@ -1,0 +1,43 @@
+name: Rebuild single-file bundle
+
+on:
+  push:
+    branches: [main]
+    # The job's own commit touches only the bundle, so it cannot retrigger itself.
+    paths-ignore:
+      - 'SCAFFOLD-SINGLE-FILE.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # build_bundle.py needs history to find the last source commit.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Rebuild bundle
+        run: python tools/build_bundle.py
+
+      - name: Verify every embedded file is byte-identical to its source
+        run: python tools/verify_bundle.py
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- SCAFFOLD-SINGLE-FILE.md; then
+            echo "Bundle already current; nothing to commit."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add SCAFFOLD-SINGLE-FILE.md
+          git commit -m "Rebuild single-file bundle [skip ci]"
+          git push
